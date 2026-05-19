@@ -1,0 +1,8 @@
+use lab
+
+pub fun main(world: World) -> Void raises {
+    if labReady() {
+        check world.out.write("zero-agent-repair-lab ready\n")
+    }
+}
+

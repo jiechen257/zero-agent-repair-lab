@@ -1,0 +1,6 @@
+pub fun main(world: World) -> Void raises { NotFound, TooLarge, Io } {
+    let fs = std.fs.host()
+    let file = std.fs.createOrRaise(fs, ".zero/missing-check.txt")
+    check world.out.write("created\n")
+}
+

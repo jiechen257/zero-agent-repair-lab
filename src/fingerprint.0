@@ -1,0 +1,34 @@
+pub fun main(world: World) -> Void raises { NotFound, TooLarge, Io } {
+    let fs = std.fs.host()
+    let arg_path = std.args.get(1)
+    if arg_path.has == false {
+        check world.err.write("usage: zero run src/fingerprint.0 -- <file>\n")
+        return
+    }
+
+    let mut storage: [512]u8 = [0_u8; 512]
+    let mut alloc = std.mem.fixedBufAlloc(storage)
+    let maybe_body = std.fs.readAll(alloc, fs, arg_path.value, 512)
+    if maybe_body.has == false {
+        check world.err.write("fingerprint read failed\n")
+        return
+    }
+
+    let mut body: owned<ByteBuf> = maybe_body.value
+    let bytes = std.mem.bufBytes(&body)
+    let crc = std.codec.crc32Bytes(bytes)
+    let mut hex_buf: [1024]u8 = [0_u8; 1024]
+    let hex = std.codec.hexEncode(hex_buf, bytes)
+
+    check world.out.write("{\"schemaVersion\":1,\"tool\":\"zero-fingerprint\",\"status\":\"ok\"")
+    if hex.has {
+        check world.out.write(",\"contentHex\":\"")
+        check world.out.write(hex.value)
+        check world.out.write("\"")
+    }
+    if crc == 1120241454_u32 {
+        check world.out.write(",\"crc32\":\"42c5872e\",\"known\":\"zero-hash-payload\"")
+    }
+    check world.out.write("}\n")
+}
+

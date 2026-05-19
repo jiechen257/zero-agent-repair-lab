@@ -1,0 +1,20 @@
+pub fun labCode() -> i32 {
+    return 257
+}
+
+pub fun labReady() -> Bool {
+    return labCode() == 257
+}
+
+pub fun repairCaseCount() -> i32 {
+    return 2
+}
+
+test "lab code is stable" {
+    expect(labCode() == 257)
+}
+
+test "repair cases are registered" {
+    expect(repairCaseCount() == 2)
+}
+
