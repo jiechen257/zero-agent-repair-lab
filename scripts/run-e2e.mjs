@@ -8,6 +8,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const reportDir = path.join(root, ".zero", "reports");
 const mode = new Set(process.argv.slice(2));
 const zeroBin = resolveZeroBin();
+const expectedVersion = process.env.ZERO_EXPECTED_VERSION || "0.1.3";
 
 function resolveZeroBin() {
   if (process.env.ZERO_BIN) return process.env.ZERO_BIN;
@@ -16,11 +17,16 @@ function resolveZeroBin() {
   return "zero";
 }
 
+function buildPath() {
+  const zeroBinDir = path.join(homedir(), ".zero", "bin");
+  return [zeroBinDir, process.env.PATH || ""].filter(Boolean).join(path.delimiter);
+}
+
 function run(name, command, args, options = {}) {
   const result = spawnSync(command, args, {
     cwd: root,
     encoding: "utf8",
-    env: { ...process.env, PATH: `${path.join(homedir(), ".zero", "bin")}:${process.env.PATH || ""}` },
+    env: { ...process.env, PATH: buildPath() },
   });
   const expected = options.expectExit ?? 0;
   const ok = result.status === expected;
@@ -94,13 +100,36 @@ function collectCase(caseName, expectedCode, expectedRepairId) {
   };
 }
 
+function writeFailureSummary(error) {
+  try {
+    if (!existsSync(reportDir)) mkdirSync(reportDir, { recursive: true });
+    const summary = {
+      schemaVersion: 1,
+      zeroVersion: null,
+      status: "fail",
+      generatedAt: new Date().toISOString(),
+      failure: {
+        message: error?.message ?? String(error),
+        stack: error?.stack ?? null,
+      },
+      reportsDir: path.relative(root, reportDir),
+    };
+    writeReport("summary.json", summary);
+  } catch {
+    // best-effort: do not mask original error
+  }
+}
+
 function main() {
   rmSync(reportDir, { recursive: true, force: true });
   mkdirSync(reportDir, { recursive: true });
 
   const steps = [];
   const version = parseJson(run("zero version", zeroBin, ["--version", "--json"]));
-  assert(version.version === "0.1.3", `expected Zero 0.1.3, got ${version.version}`);
+  assert(
+    version.version === expectedVersion,
+    `expected Zero ${expectedVersion}, got ${version.version} (override with ZERO_EXPECTED_VERSION)`,
+  );
   writeReport("zero-version.json", version);
 
   const doctor = parseJson(run("zero doctor", zeroBin, ["doctor", "--json"]));
@@ -130,7 +159,7 @@ function main() {
   const fingerprintRuntime = spawnSync(zeroBin, ["run", "src/fingerprint.0", "--", "fixtures/zero-hash-payload.txt"], {
     cwd: root,
     encoding: "utf8",
-    env: { ...process.env, PATH: `${path.join(homedir(), ".zero", "bin")}:${process.env.PATH || ""}` },
+    env: { ...process.env, PATH: buildPath() },
   });
   let runtimeStatus;
   if (fingerprintRuntime.status === 0) {
@@ -154,10 +183,12 @@ function main() {
   const fixture = readFileSync(path.join(root, "fixtures", "zero-hash-payload.txt"), "utf8");
   assert(fixture === "zero hash payload\n", "zero hash fixture changed");
 
+  const status = cases.length === 2 && runtimeStatus !== undefined ? "ok" : "fail";
   const summary = {
     schemaVersion: 1,
     zeroVersion: version.version,
-    status: "ok",
+    expectedZeroVersion: expectedVersion,
+    status,
     generatedAt: new Date().toISOString(),
     steps: steps.map((step) => ({ name: step.name, status: step.status })),
     repairCases: cases,
@@ -175,7 +206,7 @@ function main() {
       "# Zero Agent Repair Lab E2E Result",
       "",
       `- Zero: ${summary.zeroVersion}`,
-      "- Status: ok",
+      `- Status: ${status}`,
       "- Package: check, test, runtime smoke passed",
       "- Fingerprint source: check, graph, size passed",
       `- Fingerprint runtime: ${runtimeStatus}`,
@@ -189,4 +220,10 @@ function main() {
   }
 }
 
-main();
+try {
+  main();
+} catch (error) {
+  writeFailureSummary(error);
+  console.error(error?.stack || error?.message || String(error));
+  process.exit(1);
+}

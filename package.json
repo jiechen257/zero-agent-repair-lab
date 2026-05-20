@@ -6,7 +6,6 @@
   "scripts": {
     "check": "node scripts/run-e2e.mjs --check-only",
     "demo": "node scripts/run-e2e.mjs",
-    "reports": "node scripts/run-e2e.mjs --reports-only",
     "test": "node scripts/run-e2e.mjs",
     "test:e2e": "node scripts/run-e2e.mjs"
   },

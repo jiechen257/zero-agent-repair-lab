@@ -1,58 +1,57 @@
 # Zero Agent Repair Lab
 
-> 用 Zero Lang 展示 agent-readable diagnostics、repair plan、capability graph 和 size metadata 的实验仓库。
+[![e2e](https://github.com/jiechen257/zero-agent-repair-lab/actions/workflows/e2e.yml/badge.svg)](https://github.com/jiechen257/zero-agent-repair-lab/actions/workflows/e2e.yml)
+[![Zero](https://img.shields.io/badge/Zero-0.1.3-blue)](https://zerolang.ai)
+[![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-English version: [README.en.md](./README.en.md)
+> 用 Zero Lang 展示 agent-readable diagnostics、repair plan、capability graph 与 size metadata 的实验仓库。
 
-## 这个仓库做什么
+English: [README.en.md](./README.en.md)
 
-`zero-agent-repair-lab` 是一个 Zero Lang 编程实验项目。
-它验证 Zero 当前最有优势的场景：
-让 AI coding agent 读取结构化编译器输出，定位错误，生成修复计划，再复验代码。
+## 项目概述
 
-仓库包含三部分：
+`zero-agent-repair-lab` 验证 Zero 0.1.3 的 agent 工具链能力:让 AI coding agent 读取结构化编译器输出、定位错误、生成修复计划、复验代码。
 
-- 一个可运行 smoke target：`src/main.0`
-- 一个真实工具源文件：`src/fingerprint.0`
-- 两组 repair cases：`immutable-buffer` 和 `missing-check`
+仓库三类 artifact:
 
-当前 Zero 版本：`0.1.3`。
-这个仓库按 Zero 0.1.3 的真实能力设计：
-`check/test/graph/size/fix --plan --json` 是主路径；
-带 `std.fs` / `std.args` 的 hosted CLI 在当前 direct executable backend 上会暴露 `CGEN004`，e2e 会把这个边界记录下来。
+- 可运行 smoke target — `src/main.0`
+- 真实工具源文件 — `src/fingerprint.0`(`std.args` / `std.fs` / `std.mem` / `std.codec`)
+- 两组 repair cases — `immutable-buffer`、`missing-check`
+
+主路径是 `check / test / graph / size / fix --plan --json`。`src/fingerprint.0` 在 darwin-arm64 direct executable backend 上运行会触发 `CGEN004`,e2e 把这个边界也作为合法结果记录。
 
 ## 技术栈
 
 | 层 | 技术 | 作用 |
 | --- | --- | --- |
-| 核心语言 | Zero Lang | 实现 smoke target、fingerprint tool 和 repair fixtures |
-| 工具链 | Zero CLI | 生成 diagnostics、repair plan、graph、size、doctor reports |
-| 自动化 | Node.js | 串起 e2e、断言 JSON 输出、保存报告 |
-| 文档 | Markdown | 中文 README、英文 README、独立演示文档 |
-| CI | GitHub Actions | 在 push / PR 上安装 Zero 并运行 e2e |
+| 核心语言 | Zero Lang | smoke target、fingerprint tool、repair fixtures |
+| 工具链 | Zero CLI | diagnostics、repair plan、graph、size、doctor 报告 |
+| 自动化 | Node.js | e2e 编排、JSON 断言、报告落盘 |
+| 文档 | Markdown | 中英 README、独立演示文档 |
+| CI | GitHub Actions | ubuntu + macos 矩阵安装 Zero 并运行 e2e |
 
 ## 快速开始
 
-安装 Zero：
+安装 Zero:
 
 ```bash
 curl -fsSL https://zerolang.ai/install.sh | sh
 export PATH="$HOME/.zero/bin:$PATH"
 ```
 
-运行完整 e2e：
+运行 e2e:
 
 ```bash
 npm test
 ```
 
-成功后会看到：
+预期输出:
 
 ```text
 E2E passed. Reports written to .zero/reports
 ```
 
-## 常用命令
+## CLI 速查
 
 ```bash
 zero --version --json
@@ -67,6 +66,12 @@ zero fix --plan --json repair-cases/immutable-buffer/broken.0
 npm test
 ```
 
+未来 Zero 升级版本时,通过环境变量覆盖期望版本即可,无需改脚本:
+
+```bash
+ZERO_EXPECTED_VERSION=0.1.4 npm test
+```
+
 ## 项目结构
 
 ```text
@@ -74,47 +79,80 @@ npm test
 ├── src/
 │   ├── main.0              # 可运行 smoke target
 │   ├── lab.0               # 可测试的稳定函数
-│   └── fingerprint.0       # 真实工具源文件，当前可 check/graph/size
+│   └── fingerprint.0       # 真实工具源文件,支持 check/graph/size
 ├── repair-cases/
 │   ├── immutable-buffer/   # TYP009: immutable array binding
 │   └── missing-check/      # ERR003: fallible call must be checked
-├── fixtures/               # demo 输入
+├── fixtures/               # fingerprint runtime 输入
 ├── scripts/run-e2e.mjs     # e2e 编排器
-├── docs/demo.md            # 中文演示文档
-└── docs/demo.en.md         # 英文演示文档
+├── docs/                   # 中英演示文档
+└── .zero/reports/          # e2e 输出 artifact (git ignored)
 ```
 
 ## E2E 覆盖范围
 
-`npm test` 会验证：
+`npm test` 会验证:
 
-- Zero CLI 版本是 `0.1.3`
-- `zero doctor --json` 可以生成环境报告
-- `zero check .` 通过
-- `zero test .` 通过
+- Zero CLI 版本匹配 `ZERO_EXPECTED_VERSION`(默认 `0.1.3`)
+- `zero doctor --json` 生成环境报告
+- `zero check .` / `zero test .` 通过
 - `zero run .` 输出 `zero-agent-repair-lab ready`
-- `src/fingerprint.0` 可以通过 `zero check --json`
-- `zero graph --json src/fingerprint.0` 包含 `args`、`fs`、`memory`、`alloc`、`codec`、`world`
-- `zero size --json src/fingerprint.0` 生成 stdlib helper 和 size metadata
-- `immutable-buffer/broken.0` 生成 `TYP009` 和 `make-binding-mutable`
-- `missing-check/broken.0` 生成 `ERR003` 和 `check-or-rescue-fallible-call`
-- fixed cases 重新 `check --json` 后通过
-- `src/fingerprint.0` 的 runtime 路径被验证；能运行则校验 JSON 输出，不能运行则捕获 `CGEN004` 后端边界
+- `src/fingerprint.0` 通过 `zero check --json`
+- `zero graph --json src/fingerprint.0` 包含 `args / fs / memory / alloc / codec / world` 能力
+- `zero size --json src/fingerprint.0` 给出 stdlib helper 与 size metadata
+- 两个 broken case 抛出预期 diagnostic code 与 repair id
+- 两个 fixed case 通过 `check --json`
+- `src/fingerprint.0` runtime 路径:能跑则校验 JSON,不能跑则校验 `CGEN004`
 
-报告会写入 `.zero/reports/`。
-这个目录默认不提交，用于本地或 CI artifact。
+报告写入 `.zero/reports/`(已 git-ignored,CI 上传为 artifact)。
 
-## 为什么这个场景适合 Zero
+### Repair Cases
 
-Zero 当前的优势集中在 agent-readable toolchain：
+| Case | Diagnostic | Repair ID | Fix Safety |
+| --- | --- | --- | --- |
+| `immutable-buffer` | `TYP009` cannot create MutSpan from immutable array binding | `make-binding-mutable` | behavior-preserving |
+| `missing-check` | `ERR003` fallible function call must be checked | `check-or-rescue-fallible-call` | api-changing |
+
+### summary.json Schema
+
+agent 主要消费 `.zero/reports/summary.json`:
+
+```jsonc
+{
+  "schemaVersion": 1,
+  "zeroVersion": "0.1.3",
+  "expectedZeroVersion": "0.1.3",
+  "status": "ok",                        // "ok" | "fail"
+  "generatedAt": "2026-05-19T12:00:00Z",
+  "steps": [{ "name": "package check", "status": 0 }],
+  "repairCases": [{
+    "caseName": "immutable-buffer",
+    "expectedCode": "TYP009",
+    "expectedRepairId": "make-binding-mutable",
+    "diagnosticMessage": "cannot create MutSpan from immutable array binding",
+    "safety": "behavior-preserving"
+  }],
+  "knownBoundary": {
+    "file": "src/fingerprint.0",
+    "status": "checkable and reportable",
+    "runtime": "captured CGEN004 direct executable backend boundary"
+  }
+}
+```
+
+e2e 失败时同样写 `summary.json`,字段 `status: "fail"`,附带 `failure.message` 与 `failure.stack`,确保 agent 永远能从同一个文件解析最终态。
+
+## 设计动机
+
+Zero 当前的优势集中在 agent-readable toolchain:
 
 - diagnostics 是结构化 JSON
-- repair plan 有 `repair.id`、`fixSafety` 和 summary
-- capability graph 能说明代码依赖哪些外部能力
-- size report 能解释 stdlib helper 和 runtime shim 的 retained reasons
-- 显式 `check` / `raises` 让错误流成为类型和工具都能读懂的事实
+- repair plan 带 `repair.id` / `fixSafety` / summary
+- capability graph 暴露程序依赖的外部能力
+- size report 解释 stdlib helper 与 runtime shim 的 retained reasons
+- 显式 `check` / `raises` 把错误流变成类型与工具都能读取的事实
 
-这个仓库把这些能力串成闭环：
+仓库把这些能力串成一个闭环:
 
 ```text
 broken source
@@ -126,18 +164,17 @@ broken source
   -> graph / size reports
 ```
 
-## 已知边界
+## 当前版本边界
 
-Zero 0.1.3 仍是 pre-1 experiment。
-`src/fingerprint.0` 能通过 `check/graph/size`，并展示真实的 `std.args`、`std.fs`、`std.mem`、`std.codec` 使用。
-当前本机 `darwin-arm64` direct executable backend 对 hosted fs/args 程序运行会返回 `CGEN004`。
-e2e 同时支持未来版本或其他平台跑通该 CLI 的情况：能运行则校验 JSON 输出，不能运行则校验 `CGEN004` 边界。
+Zero 0.1.3 是 pre-1 实验版本。
 
-这个边界已经写进 e2e：
-它让仓库展示 Zero 的真实工程状态，而不是伪造一个当前版本不能稳定复现的 CLI runtime。
+- `src/fingerprint.0` 通过 `check / graph / size`,展示真实的 `std.args` / `std.fs` / `std.mem` / `std.codec` 用法。
+- 本机 darwin-arm64 direct executable backend 运行 hosted fs/args 程序返回 `CGEN004`。
+- e2e 同时支持"成功执行"与"触发 `CGEN004`"两种结果:前者校验 JSON 输出,后者校验诊断码。
+
+把边界写进 e2e 是为了让仓库展示 Zero 的真实工程状态,而不是伪造一个当前版本不能稳定复现的 CLI runtime。
 
 ## 演示文档
 
-中文演示：[docs/demo.md](./docs/demo.md)
-
-English demo: [docs/demo.en.md](./docs/demo.en.md)
+- 中文演示: [docs/demo.md](./docs/demo.md)
+- English demo: [docs/demo.en.md](./docs/demo.en.md)
